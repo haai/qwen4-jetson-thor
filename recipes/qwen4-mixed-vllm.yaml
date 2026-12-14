@@ -1,0 +1,64 @@
+# modelopt-schema: modelopt.recipe.config.ModelOptPTQRecipe
+#
+# Qwen4-35B-A3B mixed-precision PTQ recipe for NVIDIA TensorRT Model Optimizer
+# (modelopt 0.49.0), producing a checkpoint vLLM's qwen4_exp loader can load.
+#
+# Plain `--qformat nvfp4` on this MoE does NOT load: it NVFP4's the full-attention
+# q/k/v/o + QSA indexer (which vLLM fuses into one qkv_proj -> homeless scales ->
+# AttributeError on 'Qwen4ExpQSAQKVIndexerLinear') and the hyper-connections
+# (merged-shard fold fails -> missing 'attn_hyper_connection.block_inject_weight').
+# This mixed recipe mirrors NVIDIA's reference Qwen4 layout:
+#   NVFP4  routed expert FFNs (MSE static weights, dynamic inputs)
+#   FP8    self-attention + linear-attention projections; FP8 KV cache (cast)
+#   BF16   QSA indexer, linear_attn conv1d/in_proj_a/in_proj_b, hyper-connections,
+#          PLE, vision, MTP, lm_head, embeddings, router gate, shared expert
+#
+# `imports:` resolve against the installed modelopt_recipes package. Use with:
+#   hf_ptq.py --recipe /path/to/qwen4-mixed-vllm.yaml ...
+imports:
+  base_disable_all: configs/ptq/units/base_disable_all
+  nvfp4: configs/numerics/nvfp4
+  nvfp4_static: configs/numerics/nvfp4_static
+  fp8: configs/numerics/fp8
+  kv_fp8_cast: configs/ptq/units/kv_fp8_cast
+
+metadata:
+  description: >-
+    Qwen4-35B-A3B mixed: NVFP4 routed experts (MSE static weights, dynamic
+    inputs), FP8 (W8A8) self-attention + linear-attention projections, FP8 KV
+    cache (cast). BF16: QSA indexer, linear_attn conv1d/in_proj_a/in_proj_b,
+    hyper-connections, PLE, vision, MTP, lm_head, embeddings, router gate, shared
+    expert. Produces a checkpoint vLLM's qwen4_exp loader can load.
+
+quantize:
+  algorithm:
+    method: mse
+    fp8_scale_sweep: true
+    layerwise:
+      enable: false
+  quant_cfg:
+    - $import: base_disable_all
+    # NVFP4 routed experts
+    - {quantizer_name: '*mlp.experts.*weight_quantizer', cfg: {$import: nvfp4_static}}
+    - {quantizer_name: '*mlp.experts.*input_quantizer',  cfg: {$import: nvfp4}}
+    # FP8 self-attention projections
+    - {quantizer_name: '*self_attn*weight_quantizer', cfg: {$import: fp8}}
+    - {quantizer_name: '*self_attn*input_quantizer',  cfg: {$import: fp8}}
+    # FP8 linear-attention projections
+    - {quantizer_name: '*linear_attn*weight_quantizer', cfg: {$import: fp8}}
+    - {quantizer_name: '*linear_attn*input_quantizer',  cfg: {$import: fp8}}
+    # FP8 KV cache (cast)
+    - $import: kv_fp8_cast
+    # ---- BF16 keep-list (LAST so it overrides the broad enables above) ----
+    - {quantizer_name: '*self_attn.indexer*', enable: false}
+    - {quantizer_name: '*linear_attn.conv1d*', enable: false}
+    - {quantizer_name: '*linear_attn.in_proj_a*', enable: false}
+    - {quantizer_name: '*linear_attn.in_proj_b*', enable: false}
+    - {quantizer_name: '*hyper_connection*', enable: false}
+    - {quantizer_name: '*ple*', enable: false}
+    - {quantizer_name: '*visual*', enable: false}
+    - {quantizer_name: '*mtp*', enable: false}
+    - {quantizer_name: '*lm_head*', enable: false}
+    - {quantizer_name: '*embed_tokens*', enable: false}
+    - {quantizer_name: '*mlp.gate.*', enable: false}
+    - {quantizer_name: '*shared_expert*', enable: false}

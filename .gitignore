@@ -1,0 +1,19 @@
+# Model weights never go in git — they live on Hugging Face.
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+model.safetensors.index.json
+*.src/
+*-ple512/
+.offload/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv-quant/
+
+# OS
+.DS_Store
