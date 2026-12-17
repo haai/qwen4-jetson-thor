@@ -7,8 +7,8 @@ memory** Jetson AGX Thor (Blackwell `sm_110`) under vLLM.
 Self-quantize to mixed NVFP4/FP8, then stream the giant PLE table from NVMe so the
 whole thing fits with room to spare — at ~45 tok/s and no measurable latency jitter.
 
-> Full write-up / the story behind this: **[blog post](#)** ← add your link
-> Quantized weights: **[Hugging Face](#)** ← add your model link
+> Full write-up / the story behind this: **[blog post](https://www.staffa.cloud/posts/qwen4-on-jetson-thor)**
+> Quantized weights: **[Hugging Face](https://huggingface.co/cstaffa/Qwen4-35B-A3B-NVFP4)**
 
 ## What's here
 
